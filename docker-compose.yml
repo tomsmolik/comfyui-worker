@@ -4,7 +4,7 @@ services:
   comfyui:
     build:
       context: .
-      dockerfile: Dockerfile.comfyui-light
+      dockerfile: Dockerfile
     image: tomassmolikdev/comfyui-worker:latest
     container_name: comfyui-worker
     ports:
@@ -17,13 +17,13 @@ services:
       # - ./models:/workspace/ComfyUI/models
 
     # GPU support (odkomentuj pokud máš NVIDIA GPU)
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
     restart: unless-stopped
 

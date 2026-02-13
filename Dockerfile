@@ -1,24 +1,38 @@
-# Lightweight ComfyUI for Runpod
-FROM runpod/pytorch:2.1.0-py3.10-cuda11.8.0-devel-ubuntu22.04
+# ComfyUI for Runpod - PyTorch 2.4 + CUDA 12.4
+FROM runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04
 
-# Install system dependencies
-RUN apt-get update && \
-    apt-get install -y git wget && \
-    rm -rf /var/lib/apt/lists/*
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_ROOT_USER_ACTION=ignore \
+    PYTHONDONTWRITEBYTECODE=1
 
-# Upgrade pip
-RUN pip install --upgrade pip setuptools wheel
+# System dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git curl wget tini ffmpeg \
+      libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace/ComfyUI
 
 # Clone ComfyUI
-WORKDIR /workspace
-RUN git clone https://github.com/comfyanonymous/ComfyUI.git
+RUN git clone https://github.com/comfyanonymous/ComfyUI .
 
-# Install Python dependencies
-WORKDIR /workspace/ComfyUI
-RUN pip install --no-cache-dir -r requirements.txt
+# Upgrade pip
+RUN python -m pip install --upgrade pip
 
-# Expose ComfyUI port
+# Create constraints to lock current PyTorch version
+RUN pip freeze | grep -E "^torch" > /tmp/torch-constraints.txt
+
+# Install ComfyUI requirements without upgrading PyTorch
+RUN python -m pip install -r requirements.txt -c /tmp/torch-constraints.txt
+
+# Pre-create directories
+RUN mkdir -p input output models user custom_nodes
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD \
+  curl -fsS http://127.0.0.1:8188/queue >/dev/null || exit 1
+
 EXPOSE 8188
 
-# Auto-start ComfyUI on container start
+ENTRYPOINT ["tini", "--"]
 CMD ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188"]
