@@ -33,18 +33,14 @@ RUN python -m pip install -r /tmp/requirements-custom.txt -c /tmp/torch-constrai
 RUN mkdir -p input output models user custom_nodes
 
 # Copy custom nodes into image
-COPY ../../custom_nodes /data/custom_nodes
+COPY custom_nodes /workspace/ComfyUI/custom_nodes
 
 # Copy models into image
-COPY models /data/models
+COPY models /workspace/ComfyUI/models
 
 # Copy entrypoint script
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD \
-curl -fsS http://127.0.0.1:8188/queue >/dev/null || exit 1
 
 EXPOSE 8188
 

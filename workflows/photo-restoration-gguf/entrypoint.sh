@@ -13,7 +13,7 @@ MODELS=(
   "unet|flux1-kontext-dev-Q8_0.gguf|https://huggingface.co/bullerwins/FLUX.1-Kontext-dev-GGUF/resolve/main/flux1-kontext-dev-Q8_0.gguf?download=true"
   "vae|ae.safetensors|https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors"
   "clip|clip_l.safetensors|https://huggingface.co/camenduru/FLUX.1-dev/resolve/main/clip_l.safetensors?download=true"
-  "clip|t5-v1_1-xxl-encoder-Q8_0.gguf|https://huggingface.co/Aitrepreneur/FLX/resolve/2b03fd4a8280bda491f5e54e96ad38fd8ab7336b/t5-v1_1-xxl-encoder-Q8_0.gguf?download=true"
+  "clip|t5xxl_fp16.safetensors|https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp16.safetensors?download=true"
 )
 
 # ============================================================
@@ -33,35 +33,23 @@ fi
 # ============================================================
 # SETUP PERSISTENT STORAGE
 # ============================================================
+PERSIST="/data"
 
-# Create /data structure
-mkdir -p /data/models/{checkpoints,vae,loras,embeddings,controlnet,upscale_models,clip,unet}
-mkdir -p /data/output /data/input /data/custom_nodes
+mkdir -p "$PERSIST/models"/{checkpoints,vae,loras,embeddings,controlnet,upscale_models,clip,unet}
+mkdir -p "$PERSIST/output" "$PERSIST/input"
 
-# Create symlinks
-if [ ! -L "/workspace/ComfyUI/models" ]; then
-  rm -rf /workspace/ComfyUI/models
-  ln -sf /data/models /workspace/ComfyUI/models
-  echo "✓ Linked models -> /data/models"
-fi
+# Create symlinks (do NOT link custom_nodes; keep them from the image)
+rm -rf /workspace/ComfyUI/models
+ln -sf "$PERSIST/models" /workspace/ComfyUI/models
+echo "✓ Linked models -> $PERSIST/models"
 
-if [ ! -L "/workspace/ComfyUI/output" ]; then
-  rm -rf /workspace/ComfyUI/output
-  ln -sf /data/output /workspace/ComfyUI/output
-  echo "✓ Linked output -> /data/output"
-fi
+rm -rf /workspace/ComfyUI/output
+ln -sf "$PERSIST/output" /workspace/ComfyUI/output
+echo "✓ Linked output -> $PERSIST/output"
 
-if [ ! -L "/workspace/ComfyUI/input" ]; then
-  rm -rf /workspace/ComfyUI/input
-  ln -sf /data/input /workspace/ComfyUI/input
-  echo "✓ Linked input -> /data/input"
-fi
-
-if [ ! -L "/workspace/ComfyUI/custom_nodes" ]; then
-  rm -rf /workspace/ComfyUI/custom_nodes
-  ln -sf /data/custom_nodes /workspace/ComfyUI/custom_nodes
-  echo "✓ Linked custom_nodes -> /data/custom_nodes"
-fi
+rm -rf /workspace/ComfyUI/input
+ln -sf "$PERSIST/input" /workspace/ComfyUI/input
+echo "✓ Linked input -> $PERSIST/input"
 
 # ============================================================
 # DOWNLOAD MODELS
@@ -69,38 +57,64 @@ fi
 
 echo ""
 echo "Checking models..."
+echo "PERSIST=$PERSIST"
+echo "Disk space on $PERSIST:"
+df -h "$PERSIST"
+echo ""
 
 for model_entry in "${MODELS[@]}"; do
   IFS='|' read -r TYPE FILENAME URL <<< "$model_entry"
 
-  MODEL_DIR="/data/models/$TYPE"
+  MODEL_DIR="$PERSIST/models/$TYPE"
   MODEL_PATH="$MODEL_DIR/$FILENAME"
   TMP_PATH="${MODEL_PATH}.part"
 
-  mkdir -p "$MODEL_DIR"
+  echo "---"
+  echo "Processing: $TYPE/$FILENAME"
+  echo "  DIR: $MODEL_DIR"
+  echo "  PATH: $MODEL_PATH"
+  echo "  URL: $URL"
+
+  mkdir -p "$MODEL_DIR" && echo "  mkdir OK" || echo "  mkdir FAILED: $?"
+
   rm -f "$TMP_PATH"
 
   if [ -f "$MODEL_PATH" ]; then
-    echo "✓ $TYPE/$FILENAME (already exists)"
+    echo "  ✓ Already exists ($(du -h "$MODEL_PATH" | cut -f1))"
     continue
   fi
 
-  echo "⬇ Downloading $TYPE/$FILENAME..."
+  echo "  ⬇ Downloading..."
+  WGET_START=$(date +%s)
 
   if [[ "$URL" == *"huggingface.co"* ]] && [ -n "$HF_AUTH_HEADER" ]; then
-    wget --header="$HF_AUTH_HEADER" -q --show-progress -O "$TMP_PATH" "$URL"
+    wget --header="$HF_AUTH_HEADER" --show-progress --progress=dot:giga -O "$TMP_PATH" "$URL" 2>&1
+    WGET_EXIT=$?
   else
-    wget -q --show-progress -O "$TMP_PATH" "$URL"
+    wget --show-progress --progress=dot:giga -O "$TMP_PATH" "$URL" 2>&1
+    WGET_EXIT=$?
   fi
 
+  WGET_END=$(date +%s)
+  echo "  wget exit code: $WGET_EXIT (took $((WGET_END - WGET_START))s)"
+
   if [ -f "$TMP_PATH" ]; then
-    mv "$TMP_PATH" "$MODEL_PATH"
-    echo "✓ Downloaded $TYPE/$FILENAME"
+    TMP_SIZE=$(du -h "$TMP_PATH" | cut -f1)
+    echo "  .part file exists: $TMP_SIZE"
+    mv "$TMP_PATH" "$MODEL_PATH" && echo "  ✓ Moved to final path" || echo "  mv FAILED: $?"
   else
-    echo "✗ Failed $TYPE/$FILENAME"
-    rm -f "$TMP_PATH"
+    echo "  ✗ .part file does NOT exist after wget"
+    echo "  Disk space remaining:"
+    df -h "$MODEL_DIR"
   fi
+
+  echo ""
 done
+
+echo "=== Download phase complete ==="
+echo "Final disk space:"
+df -h "$PERSIST"
+echo ""
 
 echo ""
 echo "=== Starting ComfyUI ==="
