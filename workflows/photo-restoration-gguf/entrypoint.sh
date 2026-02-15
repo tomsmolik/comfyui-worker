@@ -1,7 +1,11 @@
 #!/bin/bash
-set -e
 
 echo "=== ComfyUI Startup ==="
+
+# ============================================================
+# FEATURE FLAGS
+# ============================================================
+DOWNLOAD_MODELS=false  # Set to false to skip model downloads
 
 # ============================================================
 # MODEL CONFIGURATION - Add your models here
@@ -55,66 +59,70 @@ echo "✓ Linked input -> $PERSIST/input"
 # DOWNLOAD MODELS
 # ============================================================
 
-echo ""
-echo "Checking models..."
-echo "PERSIST=$PERSIST"
-echo "Disk space on $PERSIST:"
-df -h "$PERSIST"
-echo ""
-
-for model_entry in "${MODELS[@]}"; do
-  IFS='|' read -r TYPE FILENAME URL <<< "$model_entry"
-
-  MODEL_DIR="$PERSIST/models/$TYPE"
-  MODEL_PATH="$MODEL_DIR/$FILENAME"
-  TMP_PATH="${MODEL_PATH}.part"
-
-  echo "---"
-  echo "Processing: $TYPE/$FILENAME"
-  echo "  DIR: $MODEL_DIR"
-  echo "  PATH: $MODEL_PATH"
-  echo "  URL: $URL"
-
-  mkdir -p "$MODEL_DIR" && echo "  mkdir OK" || echo "  mkdir FAILED: $?"
-
-  rm -f "$TMP_PATH"
-
-  if [ -f "$MODEL_PATH" ]; then
-    echo "  ✓ Already exists ($(du -h "$MODEL_PATH" | cut -f1))"
-    continue
-  fi
-
-  echo "  ⬇ Downloading..."
-  WGET_START=$(date +%s)
-
-  if [[ "$URL" == *"huggingface.co"* ]] && [ -n "$HF_AUTH_HEADER" ]; then
-    wget --header="$HF_AUTH_HEADER" --show-progress --progress=dot:giga -O "$TMP_PATH" "$URL" 2>&1
-    WGET_EXIT=$?
-  else
-    wget --show-progress --progress=dot:giga -O "$TMP_PATH" "$URL" 2>&1
-    WGET_EXIT=$?
-  fi
-
-  WGET_END=$(date +%s)
-  echo "  wget exit code: $WGET_EXIT (took $((WGET_END - WGET_START))s)"
-
-  if [ -f "$TMP_PATH" ]; then
-    TMP_SIZE=$(du -h "$TMP_PATH" | cut -f1)
-    echo "  .part file exists: $TMP_SIZE"
-    mv "$TMP_PATH" "$MODEL_PATH" && echo "  ✓ Moved to final path" || echo "  mv FAILED: $?"
-  else
-    echo "  ✗ .part file does NOT exist after wget"
-    echo "  Disk space remaining:"
-    df -h "$MODEL_DIR"
-  fi
-
+if [ "$DOWNLOAD_MODELS" = true ]; then
   echo ""
-done
+  echo "Checking models..."
+  echo "PERSIST=$PERSIST"
+  echo "Disk space on $PERSIST:"
+  df -h "$PERSIST"
+  echo ""
 
-echo "=== Download phase complete ==="
-echo "Final disk space:"
-df -h "$PERSIST"
-echo ""
+  for model_entry in "${MODELS[@]}"; do
+    IFS='|' read -r TYPE FILENAME URL <<< "$model_entry"
+
+    MODEL_DIR="$PERSIST/models/$TYPE"
+    MODEL_PATH="$MODEL_DIR/$FILENAME"
+    TMP_PATH="${MODEL_PATH}.part"
+
+    echo "---"
+    echo "Processing: $TYPE/$FILENAME"
+    echo "  DIR: $MODEL_DIR"
+    echo "  PATH: $MODEL_PATH"
+    echo "  URL: $URL"
+
+    mkdir -p "$MODEL_DIR" && echo "  mkdir OK" || echo "  mkdir FAILED: $?"
+
+    rm -f "$TMP_PATH"
+
+    if [ -f "$MODEL_PATH" ]; then
+      echo "  ✓ Already exists ($(du -h "$MODEL_PATH" | cut -f1))"
+      continue
+    fi
+
+    echo "  ⬇ Downloading..."
+    WGET_START=$(date +%s)
+
+    if [[ "$URL" == *"huggingface.co"* ]] && [ -n "$HF_AUTH_HEADER" ]; then
+      wget --header="$HF_AUTH_HEADER" --show-progress --progress=dot:giga -O "$TMP_PATH" "$URL" 2>&1
+      WGET_EXIT=$?
+    else
+      wget --show-progress --progress=dot:giga -O "$TMP_PATH" "$URL" 2>&1
+      WGET_EXIT=$?
+    fi
+
+    WGET_END=$(date +%s)
+    echo "  wget exit code: $WGET_EXIT (took $((WGET_END - WGET_START))s)"
+
+    if [ -f "$TMP_PATH" ]; then
+      TMP_SIZE=$(du -h "$TMP_PATH" | cut -f1)
+      echo "  .part file exists: $TMP_SIZE"
+      mv "$TMP_PATH" "$MODEL_PATH" && echo "  ✓ Moved to final path" || echo "  mv FAILED: $?"
+    else
+      echo "  ✗ .part file does NOT exist after wget"
+      echo "  Disk space remaining:"
+      df -h "$MODEL_DIR"
+    fi
+
+    echo ""
+  done
+
+  echo "=== Download phase complete ==="
+  echo "Final disk space:"
+  df -h "$PERSIST"
+  echo ""
+else
+  echo "⏭ Model download skipped (DOWNLOAD_MODELS=false)"
+fi
 
 echo ""
 echo "=== Starting ComfyUI ==="
