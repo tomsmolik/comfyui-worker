@@ -17,11 +17,25 @@ MODELS=(
 )
 
 # ============================================================
+# HF TOKEN DETECTION
+# ============================================================
+
+HF_AUTH_HEADER=""
+HF_TOKEN="${HF_TOKEN:-$HUGGINGFACE_HUB_TOKEN}"
+
+if [ -n "$HF_TOKEN" ]; then
+  echo "✓ HuggingFace token detected"
+  HF_AUTH_HEADER="Authorization: Bearer $HF_TOKEN"
+else
+  echo "• No HuggingFace token (anonymous download)"
+fi
+
+# ============================================================
 # SETUP PERSISTENT STORAGE
 # ============================================================
 
 # Create /data structure
-mkdir -p /data/models/{checkpoints,vae,loras,embeddings,controlnet,upscale_models}
+mkdir -p /data/models/{checkpoints,vae,loras,embeddings,controlnet,upscale_models,clip,unet}
 mkdir -p /data/output /data/input /data/custom_nodes
 
 # Create symlinks
@@ -64,18 +78,27 @@ for model_entry in "${MODELS[@]}"; do
   TMP_PATH="${MODEL_PATH}.part"
 
   mkdir -p "$MODEL_DIR"
+  rm -f "$TMP_PATH"
 
   if [ -f "$MODEL_PATH" ]; then
     echo "✓ $TYPE/$FILENAME (already exists)"
+    continue
+  fi
+
+  echo "⬇ Downloading $TYPE/$FILENAME..."
+
+  if [[ "$URL" == *"huggingface.co"* ]] && [ -n "$HF_AUTH_HEADER" ]; then
+    wget --header="$HF_AUTH_HEADER" -q --show-progress -O "$TMP_PATH" "$URL"
   else
-    echo "⬇ Downloading $TYPE/$FILENAME..."
-    if wget -q --show-progress -O "$TMP_PATH" "$URL"; then
-      mv "$TMP_PATH" "$MODEL_PATH"
-      echo "✓ Downloaded $TYPE/$FILENAME"
-    else
-      echo "✗ Failed $TYPE/$FILENAME"
-      rm -f "$TMP_PATH"
-    fi
+    wget -q --show-progress -O "$TMP_PATH" "$URL"
+  fi
+
+  if [ -f "$TMP_PATH" ]; then
+    mv "$TMP_PATH" "$MODEL_PATH"
+    echo "✓ Downloaded $TYPE/$FILENAME"
+  else
+    echo "✗ Failed $TYPE/$FILENAME"
+    rm -f "$TMP_PATH"
   fi
 done
 
