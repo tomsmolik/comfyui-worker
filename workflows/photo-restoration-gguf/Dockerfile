@@ -14,6 +14,5 @@ RUN for dir in /comfyui/custom_nodes/*/; do \
       fi; \
     done
 
-
 # Models
 COPY models /comfyui/models
