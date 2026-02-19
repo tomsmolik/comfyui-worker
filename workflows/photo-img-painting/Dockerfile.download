@@ -1,10 +1,5 @@
 FROM runpod/worker-comfyui:5.7.1-base
 
-# TODO: Temporary for testing only. Replace with secure auth flow (RunPod build secret or runtime download).
-# TODO: Remove persistent login from image layers before production use.
-# TODO: Replace hf_xxx with your real token, then remove this hardcoded token before production.
-RUN huggingface-cli login --token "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"
-
 # Custom requirements
 COPY requirements-custom.txt /tmp/requirements-custom.txt
 RUN pip install -r /tmp/requirements-custom.txt
@@ -20,13 +15,17 @@ RUN for dir in /comfyui/custom_nodes/*/; do \
 RUN mkdir -p /comfyui/models/diffusion_models /comfyui/models/vae /comfyui/models/clip
 
 RUN wget -O /comfyui/models/diffusion_models/flux1-fill-dev.safetensors \
+    --header="Authorization: Bearer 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" \
     "https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev/resolve/main/flux1-fill-dev.safetensors?download=true"
 
 RUN wget -O /comfyui/models/clip/t5xxl_fp16.safetensors \
+    --header="Authorization: Bearer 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" \
     "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp16.safetensors?download=true"
 
 RUN wget -O /comfyui/models/clip/clip_l.safetensors \
+    --header="Authorization: Bearer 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" \
     "https://huggingface.co/camenduru/FLUX.1-dev/resolve/main/clip_l.safetensors?download=true"
 
 RUN wget -O /comfyui/models/vae/ae.safetensors \
+    --header="Authorization: Bearer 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" \
     "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors"
