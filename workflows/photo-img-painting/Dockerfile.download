@@ -11,23 +11,17 @@ RUN for dir in /comfyui/custom_nodes/*/; do \
       fi; \
     done
 
-ARG HF_TOKEN
-
 # Models - downloaded at build time (each is a cached Docker layer)
 RUN mkdir -p /comfyui/models/diffusion_models /comfyui/models/vae /comfyui/models/clip
 
 RUN wget -O /comfyui/models/diffusion_models/flux1-fill-dev.safetensors \
-    --header="Authorization: Bearer ${HF_TOKEN}" \
     "https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev/resolve/main/flux1-fill-dev.safetensors?download=true"
 
 RUN wget -O /comfyui/models/clip/t5xxl_fp16.safetensors \
-    --header="Authorization: Bearer ${HF_TOKEN}" \
     "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp16.safetensors?download=true"
 
 RUN wget -O /comfyui/models/clip/clip_l.safetensors \
-    --header="Authorization: Bearer ${HF_TOKEN}" \
     "https://huggingface.co/camenduru/FLUX.1-dev/resolve/main/clip_l.safetensors?download=true"
 
 RUN wget -O /comfyui/models/vae/ae.safetensors \
-    --header="Authorization: Bearer ${HF_TOKEN}" \
     "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors"
