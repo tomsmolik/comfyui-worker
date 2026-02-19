@@ -3,7 +3,6 @@ FROM runpod/worker-comfyui:5.7.1-base
 # TODO: Temporary for testing only. Replace with secure auth flow (RunPod build secret or runtime download).
 # TODO: Remove persistent login from image layers before production use.
 # TODO: Replace hf_xxx with your real token, then remove this hardcoded token before production.
-RUN pip install -U huggingface_hub
 RUN huggingface-cli login --token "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"
 
 # Custom requirements
