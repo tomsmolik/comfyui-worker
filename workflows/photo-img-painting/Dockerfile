@@ -1,7 +1,5 @@
 FROM runpod/worker-comfyui:5.7.1-base
 
-# Custom nodes
-COPY custom_nodes/ /comfyui/custom_nodes/
 
 # Custom requirements
 COPY requirements-custom.txt /tmp/requirements-custom.txt
