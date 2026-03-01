@@ -432,3 +432,4 @@ console.log("Video URL:", result.output?.video_url);
 - **Staticé video**: Zkuste jiný prompt s více "motion" slovy
 - **Špatná kvalita**: Zvyšte steps nebo CFG scale
 - **API timeout**: Použijte `/run` endpoint místo `/runsync` pro dlouhé joby
+- 
