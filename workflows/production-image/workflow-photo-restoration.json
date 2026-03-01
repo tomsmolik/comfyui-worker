@@ -1,0 +1,98 @@
+{
+  "1": {
+    "inputs": {
+      "image": "old_photo.jpg",
+      "upload": "image"
+    },
+    "class_type": "LoadImage"
+  },
+  "2": {
+    "inputs": {
+      "upscale_model_name": "RealESRGAN_x4plus.pth",
+      "image": ["1", 0]
+    },
+    "class_type": "ImageUpscaleWithModel"
+  },
+  "3": {
+    "inputs": {
+      "facedetection": "retinaface_resnet50",
+      "model_name": "GFPGANv1.4.pth",
+      "image": ["2", 0]
+    },
+    "class_type": "FaceRestoreModelLoader"
+  },
+  "4": {
+    "inputs": {
+      "facedetection": "retinaface_resnet50",
+      "codeformer_fidelity": 0.5,
+      "image": ["3", 0]
+    },
+    "class_type": "FaceRestore"
+  },
+  "5": {
+    "inputs": {
+      "ckpt_name": "sd_xl_base_1.0.safetensors"
+    },
+    "class_type": "CheckpointLoaderSimple"
+  },
+  "6": {
+    "inputs": {
+      "lora_name": "add_detail.safetensors",
+      "strength_model": 0.7,
+      "strength_clip": 0.7,
+      "model": ["5", 0],
+      "clip": ["5", 1]
+    },
+    "class_type": "LoraLoader"
+  },
+  "7": {
+    "inputs": {
+      "text": "restored old photograph, enhanced details, clear, professional restoration",
+      "clip": ["6", 1]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "8": {
+    "inputs": {
+      "text": "low quality, blurry, artifacts, noise, damaged",
+      "clip": ["6", 1]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "9": {
+    "inputs": {
+      "pixels": ["4", 0],
+      "vae": ["5", 2]
+    },
+    "class_type": "VAEEncode"
+  },
+  "10": {
+    "inputs": {
+      "seed": -1,
+      "steps": 20,
+      "cfg": 6,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.3,
+      "model": ["6", 0],
+      "positive": ["7", 0],
+      "negative": ["8", 0],
+      "latent_image": ["9", 0]
+    },
+    "class_type": "KSampler"
+  },
+  "11": {
+    "inputs": {
+      "samples": ["10", 0],
+      "vae": ["5", 2]
+    },
+    "class_type": "VAEDecode"
+  },
+  "12": {
+    "inputs": {
+      "filename_prefix": "restored_photo",
+      "images": ["11", 0]
+    },
+    "class_type": "SaveImage"
+  }
+}

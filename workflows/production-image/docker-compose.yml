@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  comfyui:
+    build:
+      context: .
+      dockerfile: ./Dockerfile.download
+    image: tomassmolikdev/comfyui-worker:1.0.0-production-image
+    container_name: comfyui-production-image
+    ports:
+      - "8188:8188"
+    volumes:
+      - ./outputs:/comfyui/output
+    environment:
+      - SERVE_API_LOCALLY=true
+    entrypoint: [ "/opt/nvidia/nvidia_entrypoint.sh" ]
+    command: >
+      bash -c "
+        rm -f /test_input.json &&
+        /start.sh
+      "
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped

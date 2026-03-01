@@ -16,3 +16,9 @@ RUN for dir in /comfyui/custom_nodes/*/; do \
 
 # Models
 COPY models /comfyui/models
+
+# Custom handler with video support
+COPY handler.py /handler.py
+
+# Start the handler
+CMD ["python", "/handler.py"]

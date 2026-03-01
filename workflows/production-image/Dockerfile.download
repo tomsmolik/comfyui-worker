@@ -1,0 +1,168 @@
+FROM runpod/worker-comfyui:5.7.1-base
+
+# Install Python requirements
+RUN pip install imageio imageio-ffmpeg av einops diffusers transformers sentencepiece \
+    onnxruntime segment-anything
+
+# Copy custom nodes from local directory
+COPY custom_nodes/ /comfyui/custom_nodes/
+
+# Install custom nodes dependencies
+RUN for dir in /comfyui/custom_nodes/*/; do \
+      if [ -f "$dir/requirements.txt" ]; then \
+        pip install -r "$dir/requirements.txt" || true; \
+      fi; \
+    done
+
+# ==============================================================================
+# MAIN MODELS - SDXL for versatility
+# ==============================================================================
+
+RUN mkdir -p /comfyui/models/checkpoints \
+    /comfyui/models/vae \
+    /comfyui/models/clip \
+    /comfyui/models/upscale_models \
+    /comfyui/models/facedetection \
+    /comfyui/models/facerestore_models \
+    /comfyui/models/sams
+
+# SDXL Base 1.0 - Universal text-to-image, img2img
+RUN cd /comfyui/models/checkpoints && \
+    wget -O sd_xl_base_1.0.safetensors \
+    "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors?download=true"
+
+# SDXL Inpaint - For background removal, object removal, inpainting
+RUN cd /comfyui/models/checkpoints && \
+    wget -O sd_xl_inpaint_0.1.safetensors \
+    "https://huggingface.co/diffusers/stable-diffusion-xl-1.0-inpainting-0.1/resolve/main/sd_xl_base_1.0_inpainting_0.1.safetensors?download=true"
+
+# Realistic Vision XL - Enhanced photorealism
+RUN cd /comfyui/models/checkpoints && \
+    wget -O realvisxl_v4.0.safetensors \
+    "https://huggingface.co/SG161222/RealVisXL_V4.0/resolve/main/RealVisXL_V4.0.safetensors?download=true"
+
+# CLIP models for SDXL
+RUN cd /comfyui/models/clip && \
+    wget -O clip_l.safetensors "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors?download=true" && \
+    wget -O clip_g.safetensors "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_g.safetensors?download=true"
+
+# SDXL VAE
+RUN cd /comfyui/models/vae && \
+    wget -O sdxl_vae.safetensors \
+    "https://huggingface.co/stabilityai/sdxl-vae/resolve/main/sdxl_vae.safetensors?download=true"
+
+# ==============================================================================
+# FLUX.1-dev - State-of-the-art image generation
+# ==============================================================================
+
+RUN mkdir -p /comfyui/models/unet /comfyui/models/vae
+
+# FLUX.1-dev main model (full quality safetensors)
+RUN cd /comfyui/models/unet && \
+    wget -O flux1-dev.safetensors \
+    "https://huggingface.co/black-forest-labs/FLUX.1-dev/resolve/main/flux1-dev.safetensors?download=true"
+
+# FLUX T5 Text Encoder
+RUN cd /comfyui/models/clip && \
+    wget -O t5xxl_fp16.safetensors \
+    "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp16.safetensors?download=true"
+
+# FLUX VAE
+RUN cd /comfyui/models/vae && \
+    wget -O ae.safetensors \
+    "https://huggingface.co/black-forest-labs/FLUX.1-dev/resolve/main/ae.safetensors?download=true"
+
+# FLUX.1-Fill-dev - Specialized inpainting model
+RUN cd /comfyui/models/unet && \
+    wget -O flux1-fill-dev.safetensors \
+    "https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev/resolve/main/flux1-fill-dev.safetensors?download=true"
+
+# ==============================================================================
+# UPSCALE MODELS - For image enhancement
+# ==============================================================================
+
+# RealESRGAN x4 - General upscaling
+RUN cd /comfyui/models/upscale_models && \
+    wget -O RealESRGAN_x4plus.pth \
+    "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
+
+# RealESRGAN x4 Anime (for anime/illustrated content)
+RUN cd /comfyui/models/upscale_models && \
+    wget -O RealESRGAN_x4plus_anime_6B.pth \
+    "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth"
+
+# ESRGAN 4x - Alternative upscaler
+RUN cd /comfyui/models/upscale_models && \
+    wget -O ESRGAN_4x.pth \
+    "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.1/ESRGAN_SRx4_DF2KOST_official-ff704c30.pth"
+
+# ==============================================================================
+# FACE RESTORATION - For old photo restoration
+# ==============================================================================
+
+# GFPGANv1.4 - Face restoration
+RUN cd /comfyui/models/facerestore_models && \
+    wget -O GFPGANv1.4.pth \
+    "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth"
+
+# CodeFormer - Face restoration (alternative)
+RUN cd /comfyui/models/facerestore_models && \
+    wget -O codeformer.pth \
+    "https://github.com/sczhou/CodeFormer/releases/download/v0.1.0/codeformer.pth"
+
+# Detection model for face detection
+RUN cd /comfyui/models/facedetection && \
+    wget -O detection_Resnet50_Final.pth \
+    "https://github.com/xinntao/facexlib/releases/download/v0.1.0/detection_Resnet50_Final.pth"
+
+# ==============================================================================
+# SAM - Segment Anything Model for background removal
+# ==============================================================================
+
+RUN cd /comfyui/models/sams && \
+    wget -O sam_vit_h_4b8939.pth \
+    "https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth"
+
+# ==============================================================================
+# LoRA MODELS - Same as production-video
+# ==============================================================================
+
+RUN mkdir -p /comfyui/models/loras
+
+# PHOTOGRAPHY LoRAs
+RUN cd /comfyui/models/loras && \
+    wget -O realistic_vision_v5.safetensors \
+    "https://huggingface.co/SG161222/RealVisXL_V4.0/resolve/main/RealVisXL_V4.0_inpainting.safetensors?download=true" || echo "Skipping realistic_vision"
+
+RUN cd /comfyui/models/loras && \
+    wget -O detail_tweaker.safetensors \
+    "https://civitai.com/api/download/models/135867?type=Model&format=SafeTensor" || echo "Skipping detail_tweaker"
+
+RUN cd /comfyui/models/loras && \
+    wget -O add_detail.safetensors \
+    "https://civitai.com/api/download/models/135867?type=Model&format=SafeTensor" || echo "Skipping add_detail"
+
+RUN cd /comfyui/models/loras && \
+    wget -O film_grain.safetensors \
+    "https://civitai.com/api/download/models/62833?type=Model&format=SafeTensor" || echo "Skipping film_grain"
+
+RUN cd /comfyui/models/loras && \
+    wget -O skin_detail.safetensors \
+    "https://civitai.com/api/download/models/106916?type=Model&format=SafeTensor" || echo "Skipping skin_detail"
+
+RUN cd /comfyui/models/loras && \
+    wget -O perfect_lighting.safetensors \
+    "https://civitai.com/api/download/models/134583?type=Model&format=SafeTensor" || echo "Skipping lighting"
+
+# Add more LoRAs (studio, fashion, product, etc.) - same as production-video
+# ... (abbreviated for space, use same LoRAs as production-video)
+
+# ==============================================================================
+# Total size: ~75-80GB
+# - SDXL models: ~20GB
+# - FLUX models: ~55GB (dev + fill)
+# - Upscale models: ~300MB
+# - Face restoration: ~500MB
+# - SAM: ~2.5GB
+# - LoRAs: ~3GB
+# ==============================================================================

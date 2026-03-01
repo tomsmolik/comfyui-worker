@@ -1,0 +1,73 @@
+{
+  "1": {
+    "inputs": {
+      "image": "input_image.jpg",
+      "upload": "image"
+    },
+    "class_type": "LoadImage"
+  },
+  "2": {
+    "inputs": {
+      "mask": "mask.png",
+      "upload": "mask"
+    },
+    "class_type": "LoadImageMask"
+  },
+  "3": {
+    "inputs": {
+      "ckpt_name": "sd_xl_inpaint_0.1.safetensors"
+    },
+    "class_type": "CheckpointLoaderSimple"
+  },
+  "4": {
+    "inputs": {
+      "text": "professional photography, natural background, seamless, photorealistic",
+      "clip": ["3", 1]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "5": {
+    "inputs": {
+      "text": "low quality, artifacts, inconsistent, blurry",
+      "clip": ["3", 1]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "6": {
+    "inputs": {
+      "grow_mask_by": 6,
+      "samples": ["1", 0],
+      "vae": ["3", 2]
+    },
+    "class_type": "VAEEncodeForInpaint"
+  },
+  "7": {
+    "inputs": {
+      "seed": -1,
+      "steps": 30,
+      "cfg": 7,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["3", 0],
+      "positive": ["4", 0],
+      "negative": ["5", 0],
+      "latent_image": ["6", 0]
+    },
+    "class_type": "KSampler"
+  },
+  "8": {
+    "inputs": {
+      "samples": ["7", 0],
+      "vae": ["3", 2]
+    },
+    "class_type": "VAEDecode"
+  },
+  "9": {
+    "inputs": {
+      "filename_prefix": "inpainted",
+      "images": ["8", 0]
+    },
+    "class_type": "SaveImage"
+  }
+}

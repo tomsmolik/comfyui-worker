@@ -1,0 +1,103 @@
+{
+  "1": {
+    "inputs": {
+      "image": "old_photo.jpg",
+      "upload": "image"
+    },
+    "class_type": "LoadImage"
+  },
+  "2": {
+    "inputs": {
+      "upscale_model_name": "RealESRGAN_x4plus.pth",
+      "image": ["1", 0]
+    },
+    "class_type": "ImageUpscaleWithModel"
+  },
+  "3": {
+    "inputs": {
+      "facedetection": "retinaface_resnet50",
+      "model_name": "GFPGANv1.4.pth",
+      "image": ["2", 0]
+    },
+    "class_type": "FaceRestoreModelLoader"
+  },
+  "4": {
+    "inputs": {
+      "facedetection": "retinaface_resnet50",
+      "codeformer_fidelity": 0.5,
+      "image": ["3", 0]
+    },
+    "class_type": "FaceRestore"
+  },
+  "5": {
+    "inputs": {
+      "unet_name": "flux1-dev.safetensors",
+      "weight_dtype": "fp16"
+    },
+    "class_type": "UNETLoader"
+  },
+  "6": {
+    "inputs": {
+      "clip_name1": "t5xxl_fp16.safetensors",
+      "clip_name2": "clip_l.safetensors",
+      "type": "flux"
+    },
+    "class_type": "DualCLIPLoader"
+  },
+  "7": {
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    },
+    "class_type": "VAELoader"
+  },
+  "8": {
+    "inputs": {
+      "text": "restored old photograph, enhanced details, clear, professional restoration, photorealistic, highly detailed",
+      "clip": ["6", 0]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "9": {
+    "inputs": {
+      "text": "low quality, blurry, artifacts, noise, damaged, distorted",
+      "clip": ["6", 0]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "10": {
+    "inputs": {
+      "pixels": ["4", 0],
+      "vae": ["7", 0]
+    },
+    "class_type": "VAEEncode"
+  },
+  "11": {
+    "inputs": {
+      "seed": -1,
+      "steps": 20,
+      "cfg": 3.5,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 0.3,
+      "model": ["5", 0],
+      "positive": ["8", 0],
+      "negative": ["9", 0],
+      "latent_image": ["10", 0]
+    },
+    "class_type": "KSampler"
+  },
+  "12": {
+    "inputs": {
+      "samples": ["11", 0],
+      "vae": ["7", 0]
+    },
+    "class_type": "VAEDecode"
+  },
+  "13": {
+    "inputs": {
+      "filename_prefix": "flux_restored",
+      "images": ["12", 0]
+    },
+    "class_type": "SaveImage"
+  }
+}

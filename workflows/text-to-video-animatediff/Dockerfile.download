@@ -31,3 +31,9 @@ RUN wget -O /comfyui/models/animatediff_models/mm_sd_v15_v2.ckpt \
 # Download VAE
 RUN wget -O /comfyui/models/vae/vae-ft-mse-840000-ema-pruned.safetensors \
     "https://huggingface.co/stabilityai/sd-vae-ft-mse-original/resolve/main/vae-ft-mse-840000-ema-pruned.safetensors?download=true"
+
+# Custom handler with video support
+COPY handler.py /handler.py
+
+# Start the handler
+CMD ["python", "/handler.py"]
