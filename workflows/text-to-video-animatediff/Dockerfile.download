@@ -1,0 +1,33 @@
+FROM runpod/worker-comfyui:5.7.1-base
+
+# Custom nodes
+COPY custom_nodes/ /comfyui/custom_nodes/
+
+# Custom requirements
+COPY requirements-custom.txt /tmp/requirements-custom.txt
+RUN pip install -r /tmp/requirements-custom.txt
+
+# Install custom nodes deps
+RUN for dir in /comfyui/custom_nodes/*/; do \
+      if [ -f "$dir/requirements.txt" ]; then \
+        pip install -r "$dir/requirements.txt" || true; \
+      fi; \
+    done
+
+# Models - downloaded at build time
+RUN mkdir -p /comfyui/models/checkpoints \
+    /comfyui/models/vae \
+    /comfyui/models/animatediff_models \
+    /comfyui/models/animatediff_motion_lora
+
+# Download base SD 1.5 model (lightweight anime/realistic model)
+RUN wget -O /comfyui/models/checkpoints/dreamshaper_8.safetensors \
+    "https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors?download=true"
+
+# Download AnimateDiff motion module (v2 - lightweight)
+RUN wget -O /comfyui/models/animatediff_models/mm_sd_v15_v2.ckpt \
+    "https://huggingface.co/guoyww/animatediff/resolve/main/mm_sd_v15_v2.ckpt?download=true"
+
+# Download VAE
+RUN wget -O /comfyui/models/vae/vae-ft-mse-840000-ema-pruned.safetensors \
+    "https://huggingface.co/stabilityai/sd-vae-ft-mse-original/resolve/main/vae-ft-mse-840000-ema-pruned.safetensors?download=true"
