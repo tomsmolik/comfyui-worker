@@ -78,7 +78,7 @@ RUN cd /comfyui/models/checkpoints && \
 RUN mkdir -p /comfyui/models/clip && \
     cd /comfyui/models/clip && \
     wget -O clip_l.safetensors "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors?download=true" && \
-    wget -O clip_g.safetensors "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_g.safetensors?download=true"
+    wget -O clip_g.safetensors "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/text_encoder_2/model.safetensors?download=true"
 
 # ==============================================================================
 # LoRA Models - Professional quality enhancers
@@ -92,7 +92,7 @@ RUN mkdir -p /comfyui/models/loras
 # 1. Realistic Vision - Photorealistic enhancement
 RUN cd /comfyui/models/loras && \
     wget -O realistic_vision_v5.safetensors \
-    "https://huggingface.co/SG161222/RealVisXL_V4.0/resolve/main/RealVisXL_V4.0_inpainting.safetensors?download=true"
+    "https://huggingface.co/SG161222/RealVisXL_V4.0/resolve/main/RealVisXL_V4.0.safetensors?download=true"
 
 # 2. Detail Tweaker - Adds fine details
 RUN cd /comfyui/models/loras && \
@@ -138,26 +138,11 @@ RUN cd /comfyui/models/loras && \
     wget -O product_photography.safetensors \
     "https://civitai.com/api/download/models/94640?type=Model&format=SafeTensor" || echo "Skipping product"
 
-# 10. Architectural - Real estate and interior photography
-RUN cd /comfyui/models/loras && \
-    wget -O architectural_pro.safetensors \
-    "https://civitai.com/api/download/models/128344?type=Model&format=SafeTensor" || echo "Skipping architectural"
-
 # ==============================================================================
 # ARTISTIC STYLES LoRAs
 # ==============================================================================
 
-# 11. Oil Painting - Classical painting style
-RUN cd /comfyui/models/loras && \
-    wget -O oil_painting_master.safetensors \
-    "https://civitai.com/api/download/models/63006?type=Model&format=SafeTensor" || echo "Skipping oil_painting"
-
-# 12. Watercolor - Watercolor art style
-RUN cd /comfyui/models/loras && \
-    wget -O watercolor_artist.safetensors \
-    "https://civitai.com/api/download/models/86865?type=Model&format=SafeTensor" || echo "Skipping watercolor"
-
-# 13. Pencil Sketch - Hand-drawn sketch style
+# 11. Pencil Sketch - Hand-drawn sketch style
 RUN cd /comfyui/models/loras && \
     wget -O pencil_sketch.safetensors \
     "https://civitai.com/api/download/models/77169?type=Model&format=SafeTensor" || echo "Skipping sketch"
@@ -176,11 +161,6 @@ RUN cd /comfyui/models/loras && \
     wget -O pro_color_grading.safetensors \
     "https://civitai.com/api/download/models/122891?type=Model&format=SafeTensor" || echo "Skipping color_grading"
 
-# 16. Black & White Film - Classic B&W photography
-RUN cd /comfyui/models/loras && \
-    wget -O bw_film_classic.safetensors \
-    "https://civitai.com/api/download/models/95432?type=Model&format=SafeTensor" || echo "Skipping bw_film"
-
 # ==============================================================================
 # BUSINESS & COMMERCIAL LoRAs
 # ==============================================================================
@@ -189,11 +169,6 @@ RUN cd /comfyui/models/loras && \
 RUN cd /comfyui/models/loras && \
     wget -O corporate_headshots.safetensors \
     "https://civitai.com/api/download/models/118234?type=Model&format=SafeTensor" || echo "Skipping corporate"
-
-# 18. Beauty Retouch - Beauty enhancement
-RUN cd /comfyui/models/loras && \
-    wget -O beauty_retouch.safetensors \
-    "https://civitai.com/api/download/models/109876?type=Model&format=SafeTensor" || echo "Skipping beauty"
 
 # ==============================================================================
 # SPECIAL EFFECTS LoRAs
@@ -204,11 +179,6 @@ RUN cd /comfyui/models/loras && \
     wget -O bokeh_master.safetensors \
     "https://civitai.com/api/download/models/112458?type=Model&format=SafeTensor" || echo "Skipping bokeh"
 
-# 20. Depth of Field Pro - DoF control
-RUN cd /comfyui/models/loras && \
-    wget -O dof_pro.safetensors \
-    "https://civitai.com/api/download/models/104523?type=Model&format=SafeTensor" || echo "Skipping dof"
-
 # ==============================================================================
 # TEXTURE LoRAs - For materials and surfaces
 # ==============================================================================
@@ -218,17 +188,7 @@ RUN cd /comfyui/models/loras && \
     wget -O fabric_textures.safetensors \
     "https://civitai.com/api/download/models/98765?type=Model&format=SafeTensor" || echo "Skipping fabric"
 
-# 22. Wood Textures - Wooden surfaces and materials
-RUN cd /comfyui/models/loras && \
-    wget -O wood_textures.safetensors \
-    "https://civitai.com/api/download/models/101234?type=Model&format=SafeTensor" || echo "Skipping wood"
-
-# 23. Metal Textures - Metallic surfaces (steel, gold, brass)
-RUN cd /comfyui/models/loras && \
-    wget -O metal_textures.safetensors \
-    "https://civitai.com/api/download/models/107890?type=Model&format=SafeTensor" || echo "Skipping metal"
-
-# 24. Stone/Marble Textures - Stone, marble, granite
+# 22. Stone/Marble Textures - Stone, marble, granite
 RUN cd /comfyui/models/loras && \
     wget -O stone_marble_textures.safetensors \
     "https://civitai.com/api/download/models/113456?type=Model&format=SafeTensor" || echo "Skipping stone"
@@ -238,11 +198,6 @@ RUN cd /comfyui/models/loras && \
     wget -O leather_textures.safetensors \
     "https://civitai.com/api/download/models/96543?type=Model&format=SafeTensor" || echo "Skipping leather"
 
-# 26. Skin Textures - Realistic skin pores and details
-RUN cd /comfyui/models/loras && \
-    wget -O skin_textures_pro.safetensors \
-    "https://civitai.com/api/download/models/102987?type=Model&format=SafeTensor" || echo "Skipping skin_textures"
-
 # ==============================================================================
 # VINTAGE & RETRO LoRAs
 # ==============================================================================
@@ -251,11 +206,6 @@ RUN cd /comfyui/models/loras && \
 RUN cd /comfyui/models/loras && \
     wget -O vintage_film.safetensors \
     "https://civitai.com/api/download/models/89543?type=Model&format=SafeTensor" || echo "Skipping vintage"
-
-# 28. Retro Polaroid - Instant camera aesthetic
-RUN cd /comfyui/models/loras && \
-    wget -O retro_polaroid.safetensors \
-    "https://civitai.com/api/download/models/92187?type=Model&format=SafeTensor" || echo "Skipping polaroid"
 
 # ==============================================================================
 # Note: URLs are examples - actual LoRAs should be downloaded from:
