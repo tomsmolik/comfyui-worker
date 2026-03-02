@@ -21,13 +21,13 @@ RUN rm -rf /comfyui/models && \
 # Create the target directory on volume mount point (will be created when volume mounts)
 RUN mkdir -p /runpod-volume/models
 
-# Custom handler with video support
+# Copy custom handler with video ("gifs") output support
 COPY handler.py /handler.py
 
-# Start the handler
-CMD ["python", "/handler.py"]
+# Copy startup script that launches ComfyUI + handler
+COPY start.sh /start.sh
+RUN chmod +x /start.sh
 
-# ==============================================================================
-# Total size: ~5GB (jen base + dependencies + custom nodes)
-# Modely budou na Network Volume!
-# ==============================================================================
+# Use our custom start script
+# This starts ComfyUI server, then runs handler with video support
+CMD ["/start.sh"]
