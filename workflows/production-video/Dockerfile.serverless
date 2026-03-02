@@ -22,12 +22,12 @@ RUN rm -rf /comfyui/models && \
 RUN mkdir -p /runpod-volume/models
 
 # Copy custom handler with video ("gifs") output support
-COPY handler.py /handler.py
+#  COPY handler.py /handler.py
 
 # Copy startup script that launches ComfyUI + handler
-COPY start.sh /start.sh
-RUN chmod +x /start.sh
+# COPY start.sh /start.sh
+# RUN chmod +x /start.sh
 
 # Use our custom start script
 # This starts ComfyUI server, then runs handler with video support
-CMD ["/start.sh"]
+# CMD ["/start.sh"]
