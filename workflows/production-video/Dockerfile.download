@@ -271,3 +271,4 @@ COPY handler.py /handler.py
 
 # Start the handler
 CMD ["python", "/handler.py"]
+
