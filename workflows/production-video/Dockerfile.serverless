@@ -1,0 +1,33 @@
+FROM runpod/worker-comfyui:5.7.1-base
+
+# Install Python requirements (rychlé)
+RUN pip install imageio imageio-ffmpeg av einops diffusers transformers sentencepiece
+
+# Copy custom nodes from local directory
+COPY custom_nodes/ /comfyui/custom_nodes/
+
+# Install custom nodes dependencies
+RUN for dir in /comfyui/custom_nodes/*/; do \
+      if [ -f "$dir/requirements.txt" ]; then \
+        pip install -r "$dir/requirements.txt" || true; \
+      fi; \
+    done
+
+# Remove default models directory and create symlink to volume
+# Volume will mount at /runpod-volume, so we symlink /comfyui/models -> /runpod-volume/models
+RUN rm -rf /comfyui/models && \
+    ln -s /runpod-volume/models /comfyui/models
+
+# Create the target directory on volume mount point (will be created when volume mounts)
+RUN mkdir -p /runpod-volume/models
+
+# Custom handler with video support
+COPY handler.py /handler.py
+
+# Start the handler
+CMD ["python", "/handler.py"]
+
+# ==============================================================================
+# Total size: ~5GB (jen base + dependencies + custom nodes)
+# Modely budou na Network Volume!
+# ==============================================================================
