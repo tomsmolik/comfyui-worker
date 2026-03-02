@@ -19,21 +19,56 @@ RUN mkdir -p /comfyui/models/checkpoints \
     /comfyui/models/text_encoders \
     /comfyui/models/vae
 
-# Download CogVideoX-5B model files (text-to-video)
-RUN cd /comfyui/models/CogVideo/CogVideoX-5b && \
-    wget -O transformer.safetensors "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/diffusion_pytorch_model.safetensors?download=true"
+# Download CogVideoX-5B Transformer (SHARDED - 2 parts)
+RUN mkdir -p /comfyui/models/CogVideo/CogVideoX-5b/transformer && \
+    cd /comfyui/models/CogVideo/CogVideoX-5b/transformer && \
+    wget -O diffusion_pytorch_model-00001-of-00002.safetensors \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/diffusion_pytorch_model-00001-of-00002.safetensors?download=true" && \
+    wget -O diffusion_pytorch_model-00002-of-00002.safetensors \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/diffusion_pytorch_model-00002-of-00002.safetensors?download=true" && \
+    wget -O diffusion_pytorch_model.safetensors.index.json \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/diffusion_pytorch_model.safetensors.index.json?download=true" && \
+    wget -O config.json \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/config.json?download=true"
 
-# Download CogVideoX T5 Text Encoder
-RUN cd /comfyui/models/text_encoders && \
-    wget -O t5_xxl_encoder.safetensors "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/model.safetensors?download=true"
+# Download CogVideoX T5 Text Encoder (SHARDED - 2 parts)
+RUN mkdir -p /comfyui/models/text_encoders/CogVideoX-5b && \
+    cd /comfyui/models/text_encoders/CogVideoX-5b && \
+    wget -O model-00001-of-00002.safetensors \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/model-00001-of-00002.safetensors?download=true" && \
+    wget -O model-00002-of-00002.safetensors \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/model-00002-of-00002.safetensors?download=true" && \
+    wget -O model.safetensors.index.json \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/model.safetensors.index.json?download=true" && \
+    wget -O config.json \
+    "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/config.json?download=true"
 
 # Download CogVideoX VAE
 RUN cd /comfyui/models/vae && \
     wget -O cogvideox_vae.safetensors "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/vae/diffusion_pytorch_model.safetensors?download=true"
 
-# Download Stable Video Diffusion XT 1.1 (image-to-video)
+# ==============================================================================
+# Stable Video Diffusion XT 1.1 (image-to-video)
+# NOTE: This model is GATED on HuggingFace - requires license acceptance
+# ==============================================================================
+#
+# OPTION 1: Use gated model (requires HuggingFace token with accepted license)
+# To use this option:
+# 1. Go to https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt-1-1
+# 2. Accept the Stable Video Diffusion 1.1 Community License
+# 3. Create HuggingFace token at https://huggingface.co/settings/tokens
+# 4. Build with: docker build --build-arg HF_TOKEN=your_token_here ...
+#
+# ARG HF_TOKEN
+# RUN cd /comfyui/models/checkpoints && \
+#     wget --header="Authorization: Bearer ${HF_TOKEN}" \
+#     -O svd_xt_1_1.safetensors \
+#     "https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt-1-1/resolve/main/svd_xt_1_1.safetensors"
+#
+# OPTION 2: Use original SVD XT (NOT gated, publicly available)
 RUN cd /comfyui/models/checkpoints && \
-    wget -O svd_xt_1_1.safetensors "https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt-1-1/resolve/main/svd_xt_1_1.safetensors?download=true"
+    wget -O svd_xt.safetensors \
+    "https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt/resolve/main/svd_xt.safetensors?download=true"
 
 # Download SDXL for initial image generation (optional, for text→image→video pipeline)
 RUN cd /comfyui/models/checkpoints && \

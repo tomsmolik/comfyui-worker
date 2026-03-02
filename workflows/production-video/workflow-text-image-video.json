@@ -51,7 +51,7 @@
   },
   "7": {
     "inputs": {
-      "ckpt_name": "svd_xt_1_1.safetensors"
+      "ckpt_name": "svd_xt.safetensors"
     },
     "class_type": "ImageOnlyCheckpointLoader"
   },
