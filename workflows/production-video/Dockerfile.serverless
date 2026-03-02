@@ -31,3 +31,5 @@ RUN mkdir -p /runpod-volume/models
 # Use our custom start script
 # This starts ComfyUI server, then runs handler with video support
 # CMD ["/start.sh"]
+
+
