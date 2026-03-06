@@ -875,6 +875,7 @@ def handler(job):
 
                     if image_bytes:
                         file_extension = os.path.splitext(filename)[1] or ".png"
+                        is_video = file_extension.lower() in {".mp4", ".webm", ".mov", ".avi", ".mkv", ".gif"}
 
                         # Debug: Check S3 configuration
                         bucket_url = os.environ.get("BUCKET_ENDPOINT_URL")
@@ -926,13 +927,15 @@ def handler(job):
                                     f"worker-comfyui - Uploaded {filename} to S3: {s3_url}"
                                 )
                                 # Append dictionary with filename and URL
-                                output_images.append(
-                                    {
-                                        "filename": filename,
-                                        "type": "s3_url",
-                                        "data": s3_url,
-                                    }
-                                )
+                                entry = {
+                                    "filename": filename,
+                                    "type": "s3_url",
+                                    "data": s3_url,
+                                }
+                                if is_video:
+                                    output_videos.append(entry)
+                                else:
+                                    output_images.append(entry)
                             except Exception as e:
                                 error_msg = f"Error uploading {filename} to S3: {e}"
                                 print(f"worker-comfyui - {error_msg}")
@@ -953,13 +956,15 @@ def handler(job):
                                     "utf-8"
                                 )
                                 # Append dictionary with filename and base64 data
-                                output_images.append(
-                                    {
-                                        "filename": filename,
-                                        "type": "base64",
-                                        "data": base64_image,
-                                    }
-                                )
+                                entry = {
+                                    "filename": filename,
+                                    "type": "base64",
+                                    "data": base64_image,
+                                }
+                                if is_video:
+                                    output_videos.append(entry)
+                                else:
+                                    output_images.append(entry)
                                 print(f"worker-comfyui - Encoded {filename} as base64")
                             except Exception as e:
                                 error_msg = f"Error encoding {filename} to base64: {e}"
