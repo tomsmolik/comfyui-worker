@@ -21,7 +21,6 @@ Complete guide for using the ComfyUI serverless handler with S3 integration.
 | `images` | Array | `null` | Input images (base64 or URL) |
 | `videos` | Array | `null` | Input videos (base64 or URL) |
 | `output_format` | String | `"auto"` | Output format: `"s3_url"`, `"base64"`, or `"auto"` |
-| `ttl_days` | Integer | `7` | S3 object TTL in days (1-365) |
 | `comfy_org_api_key` | String | `null` | Comfy.org API key for API nodes |
 
 ---
@@ -108,8 +107,7 @@ You can combine base64 and URL inputs:
 ```json
 {
   "workflow": {...},
-  "output_format": "s3_url",
-  "ttl_days": 3
+  "output_format": "s3_url"
 }
 ```
 
@@ -126,41 +124,67 @@ You can combine base64 and URL inputs:
 
 ## ⏰ TTL (Time To Live)
 
-Control how long S3 objects stay before auto-deletion.
+Control how long S3 objects stay before auto-deletion via **S3 Lifecycle Policy** on bucket prefix.
 
-### Priority
+### Important Note
 
-1. **Request parameter** - `ttl_days` in request
-2. **Environment variable** - `S3_OBJECT_TTL_DAYS`
-3. **Default** - 7 days
+**RunPod S3 doesn't support per-object tagging**, so TTL is controlled by:
+1. **S3 Lifecycle Policy** on the bucket (configured once)
+2. **S3_PREFIX** environment variable (organizes files by folder)
 
-### Examples
+The `ttl_days` parameter in requests is **informational only** - actual deletion happens via bucket lifecycle policy.
 
-**Short TTL for testing:**
+### Setup Lifecycle Policy (One-Time)
+
+```bash
+# Create lifecycle config for 7-day expiration
+cat > lifecycle.json <<'EOF'
+{
+  "Rules": [
+    {
+      "Id": "Delete old files after 7 days",
+      "Status": "Enabled",
+      "Prefix": "03-26/",
+      "Expiration": {
+        "Days": 7
+      }
+    }
+  ]
+}
+EOF
+
+# Apply to bucket
+aws s3api put-bucket-lifecycle-configuration \
+  --bucket unjv1ninlo \
+  --lifecycle-configuration file://lifecycle.json \
+  --endpoint-url https://s3api-eu-ro-1.runpod.io \
+  --region eu-ro-1
+```
+
+### Different TTL for Different Folders
+
+Use multiple prefixes for different TTLs:
+
 ```json
 {
-  "workflow": {...},
-  "output_format": "s3_url",
-  "ttl_days": 1
+  "Rules": [
+    {
+      "Id": "Delete test files after 1 day",
+      "Status": "Enabled",
+      "Prefix": "test/",
+      "Expiration": {"Days": 1}
+    },
+    {
+      "Id": "Delete production files after 30 days",
+      "Status": "Enabled",
+      "Prefix": "production/",
+      "Expiration": {"Days": 30}
+    }
+  ]
 }
 ```
 
-**Long TTL for production:**
-```json
-{
-  "workflow": {...},
-  "output_format": "s3_url",
-  "ttl_days": 30
-}
-```
-
-**Use environment default:**
-```json
-{
-  "workflow": {...},
-  "output_format": "s3_url"
-}
-```
+Then set `S3_PREFIX=test/` or `S3_PREFIX=production/` in environment.
 
 ---
 
@@ -250,8 +274,7 @@ Control how long S3 objects stay before auto-deletion.
     }
     // ... rest of Wan2.2 workflow
   },
-  "output_format": "s3_url",
-  "ttl_days": 7
+  "output_format": "s3_url"
 }
 ```
 
@@ -283,8 +306,7 @@ Control how long S3 objects stay before auto-deletion.
       "url": "https://example.com/low-res-video.mp4"
     }
   ],
-  "output_format": "s3_url",
-  "ttl_days": 3
+  "output_format": "s3_url"
 }
 ```
 
@@ -346,8 +368,7 @@ Control how long S3 objects stay before auto-deletion.
       "url": "https://example.com/image2.png"
     }
   ],
-  "output_format": "s3_url",
-  "ttl_days": 14
+  "output_format": "s3_url"
 }
 ```
 
@@ -482,10 +503,13 @@ s3://unjv1ninlo/
 
 ### TTL Not Working
 
+**Important:** RunPod S3 doesn't support per-object tagging, so TTL works via prefix-based lifecycle policy.
+
 **Solution:**
-1. Set S3 Lifecycle Policy on bucket
-2. Verify tags are being set on objects
-3. Policy must match tag: `auto-delete=true`
+1. Create and apply S3 Lifecycle Policy on bucket (see TTL section above)
+2. Policy must match your `S3_PREFIX` (e.g., `"Prefix": "03-26/"`)
+3. Files will be deleted after specified days automatically
+4. `ttl_days` in request is informational only - actual TTL comes from bucket policy
 
 ---
 
@@ -510,8 +534,7 @@ s3://unjv1ninlo/
 ```json
 {
   "workflow": { /* your workflow */ },
-  "output_format": "s3_url",
-  "ttl_days": 7
+  "output_format": "s3_url"
 }
 ```
 
@@ -522,8 +545,7 @@ s3://unjv1ninlo/
   "videos": [
     {"name": "input.mp4", "url": "https://..."}
   ],
-  "output_format": "s3_url",
-  "ttl_days": 3
+  "output_format": "s3_url"
 }
 ```
 

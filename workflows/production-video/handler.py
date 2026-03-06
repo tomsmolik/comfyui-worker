@@ -201,15 +201,6 @@ def validate_input(job_input):
             "'output_format' must be one of: 'auto', 's3_url', 'base64'",
         )
 
-    # Optional: TTL for S3 objects (in days)
-    ttl_days = job_input.get("ttl_days")
-    if ttl_days is not None:
-        if not isinstance(ttl_days, int) or ttl_days < 1:
-            return (
-                None,
-                "'ttl_days' must be a positive integer (number of days)",
-            )
-
     # Return validated data and no error
     return {
         "workflow": workflow,
@@ -217,7 +208,6 @@ def validate_input(job_input):
         "videos": videos,
         "comfy_org_api_key": comfy_org_api_key,
         "output_format": output_format,
-        "ttl_days": ttl_days,
     }, None
 
 
@@ -590,20 +580,23 @@ def get_image_data(filename, subfolder, image_type):
         return None
 
 
-def upload_file_to_s3(file_path, object_key, ttl_days=None):
+def upload_file_to_s3(file_path, object_key):
     """
     Upload a file to S3 using boto3 directly (works with RunPod S3).
 
     Args:
         file_path (str): Path to the file to upload
         object_key (str): S3 object key (path in bucket, e.g., "03-26/job_id/file.mp4")
-        ttl_days (int, optional): TTL in days for automatic deletion. Falls back to S3_OBJECT_TTL_DAYS env var or 7 days.
 
     Returns:
         str: Public URL to the uploaded file
 
     Raises:
         Exception: If upload fails
+
+    Note:
+        TTL (automatic deletion) is controlled by S3 Lifecycle Policy on the bucket prefix.
+        RunPod S3 does not support per-object tagging for TTL.
     """
     # Get S3 configuration from environment
     bucket_endpoint_url = os.environ.get("BUCKET_ENDPOINT_URL")
@@ -638,19 +631,12 @@ def upload_file_to_s3(file_path, object_key, ttl_days=None):
             region_name=region
         )
 
-        # Determine TTL: use parameter > env var > default (7 days)
-        if ttl_days is None:
-            ttl_days = int(os.environ.get("S3_OBJECT_TTL_DAYS", "7"))
-
-        # Upload file with tags for automatic expiration
-        print(f"worker-comfyui - Uploading to S3: {object_key} (TTL: {ttl_days} days)")
+        # Upload file (TTL controlled by bucket lifecycle policy on prefix)
+        print(f"worker-comfyui - Uploading to S3: {object_key}")
         s3_client.upload_file(
             file_path,
             bucket_name,
-            object_key,
-            ExtraArgs={
-                'Tagging': f'auto-delete=true&ttl-days={ttl_days}'
-            }
+            object_key
         )
 
         # Construct public URL
@@ -698,7 +684,6 @@ def handler(job):
     input_images = validated_data.get("images")
     input_videos = validated_data.get("videos")
     output_format = validated_data.get("output_format", "auto")
-    ttl_days = validated_data.get("ttl_days")  # Optional TTL for S3 objects
 
     # Make sure that the ComfyUI HTTP API is available before proceeding
     if not check_server(
@@ -935,7 +920,7 @@ def handler(job):
                                 else:
                                     object_key = f"{job_id}/{filename}"
 
-                                s3_url = upload_file_to_s3(temp_file_path, object_key, ttl_days=ttl_days)
+                                s3_url = upload_file_to_s3(temp_file_path, object_key)
                                 os.remove(temp_file_path)  # Clean up temp file
                                 print(
                                     f"worker-comfyui - Uploaded {filename} to S3: {s3_url}"
@@ -1040,7 +1025,7 @@ def handler(job):
                                 else:
                                     object_key = f"{job_id}/{filename}"
 
-                                s3_url = upload_file_to_s3(temp_file_path, object_key, ttl_days=ttl_days)
+                                s3_url = upload_file_to_s3(temp_file_path, object_key)
                                 os.remove(temp_file_path)
                                 print(
                                     f"worker-comfyui - Uploaded {filename} to S3: {s3_url}"
