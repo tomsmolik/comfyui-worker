@@ -1,5 +1,4 @@
 import runpod
-from runpod.serverless.utils import rp_upload
 import json
 import urllib.request
 import urllib.parse
@@ -14,6 +13,8 @@ import tempfile
 import socket
 import traceback
 import logging
+import boto3
+from botocore.exceptions import ClientError
 
 from network_volume import (
     is_network_volume_debug_enabled,
@@ -170,21 +171,43 @@ def validate_input(job_input):
     images = job_input.get("images")
     if images is not None:
         if not isinstance(images, list) or not all(
-            "name" in image and "image" in image for image in images
+            "name" in image and ("image" in image or "url" in image) for image in images
         ):
             return (
                 None,
-                "'images' must be a list of objects with 'name' and 'image' keys",
+                "'images' must be a list of objects with 'name' and either 'image' (base64) or 'url' keys",
+            )
+
+    # Validate 'videos' in input, if provided (same format as images)
+    videos = job_input.get("videos")
+    if videos is not None:
+        if not isinstance(videos, list) or not all(
+            "name" in video and ("image" in video or "url" in video) for video in videos
+        ):
+            return (
+                None,
+                "'videos' must be a list of objects with 'name' and either 'image' (base64) or 'url' keys",
             )
 
     # Optional: API key for Comfy.org API Nodes, passed per-request
     comfy_org_api_key = job_input.get("comfy_org_api_key")
 
+    # Optional: Output format control - "s3_url", "base64", or "auto" (default)
+    # "auto" means: use S3 if BUCKET_ENDPOINT_URL is set, otherwise base64
+    output_format = job_input.get("output_format", "auto")
+    if output_format not in ["auto", "s3_url", "base64"]:
+        return (
+            None,
+            "'output_format' must be one of: 'auto', 's3_url', 'base64'",
+        )
+
     # Return validated data and no error
     return {
         "workflow": workflow,
         "images": images,
+        "videos": videos,
         "comfy_org_api_key": comfy_org_api_key,
+        "output_format": output_format,
     }, None
 
 
@@ -224,12 +247,51 @@ def check_server(url, retries=500, delay=50):
     return False
 
 
-def upload_images(images):
+def download_file_from_url(url, timeout=60):
     """
-    Upload a list of base64 encoded images to the ComfyUI server using the /upload/image endpoint.
+    Download a file from a URL.
 
     Args:
-        images (list): A list of dictionaries, each containing the 'name' of the image and the 'image' as a base64 encoded string.
+        url (str): The URL to download from.
+        timeout (int): Timeout in seconds for the download.
+
+    Returns:
+        bytes: The downloaded file content, or None if download fails.
+    """
+    try:
+        print(f"worker-comfyui - Downloading file from URL: {url[:100]}...")
+        response = requests.get(url, timeout=timeout, stream=True)
+        response.raise_for_status()
+
+        # Read content in chunks to handle large files
+        content = b""
+        for chunk in response.iter_content(chunk_size=8192):
+            if chunk:
+                content += chunk
+
+        print(f"worker-comfyui - Successfully downloaded {len(content)} bytes from URL")
+        return content
+    except requests.Timeout:
+        print(f"worker-comfyui - Timeout downloading from URL: {url[:100]}")
+        return None
+    except requests.RequestException as e:
+        print(f"worker-comfyui - Error downloading from URL {url[:100]}: {e}")
+        return None
+    except Exception as e:
+        print(f"worker-comfyui - Unexpected error downloading from URL {url[:100]}: {e}")
+        return None
+
+
+def upload_images(images):
+    """
+    Upload a list of images to the ComfyUI server using the /upload/image endpoint.
+    Supports both base64 encoded images and URLs (including S3 URLs).
+
+    Args:
+        images (list): A list of dictionaries, each containing:
+            - 'name': filename
+            - 'image': base64 encoded string OR
+            - 'url': URL to download from (alternative to 'image')
 
     Returns:
         dict: A dictionary indicating success or error.
@@ -245,18 +307,32 @@ def upload_images(images):
     for image in images:
         try:
             name = image["name"]
-            image_data_uri = image["image"]  # Get the full string (might have prefix)
+            blob = None
 
-            # --- Strip Data URI prefix if present ---
-            if "," in image_data_uri:
-                # Find the comma and take everything after it
-                base64_data = image_data_uri.split(",", 1)[1]
+            # Check if input is a URL
+            if "url" in image:
+                url = image["url"]
+                print(f"worker-comfyui - Detected URL input: {name}")
+                blob = download_file_from_url(url)
+                if not blob:
+                    raise ValueError(f"Failed to download from URL: {url[:100]}")
+
+            # Otherwise treat as base64
+            elif "image" in image:
+                image_data_uri = image["image"]  # Get the full string (might have prefix)
+
+                # --- Strip Data URI prefix if present ---
+                if "," in image_data_uri:
+                    # Find the comma and take everything after it
+                    base64_data = image_data_uri.split(",", 1)[1]
+                else:
+                    # Assume it's already pure base64
+                    base64_data = image_data_uri
+                # --- End strip ---
+
+                blob = base64.b64decode(base64_data)  # Decode the cleaned data
             else:
-                # Assume it's already pure base64
-                base64_data = image_data_uri
-            # --- End strip ---
-
-            blob = base64.b64decode(base64_data)  # Decode the cleaned data
+                raise ValueError(f"Image entry must contain either 'image' (base64) or 'url' field")
 
             # Prepare the form data
             files = {
@@ -504,6 +580,73 @@ def get_image_data(filename, subfolder, image_type):
         return None
 
 
+def upload_file_to_s3(file_path, object_key):
+    """
+    Upload a file to S3 using boto3 directly (works with RunPod S3).
+
+    Args:
+        file_path (str): Path to the file to upload
+        object_key (str): S3 object key (path in bucket, e.g., "03-26/job_id/file.mp4")
+
+    Returns:
+        str: Public URL to the uploaded file
+
+    Raises:
+        Exception: If upload fails
+    """
+    # Get S3 configuration from environment
+    bucket_endpoint_url = os.environ.get("BUCKET_ENDPOINT_URL")
+    access_key_id = os.environ.get("BUCKET_ACCESS_KEY_ID")
+    secret_access_key = os.environ.get("BUCKET_SECRET_ACCESS_KEY")
+    region = os.environ.get("AWS_DEFAULT_REGION", "eu-ro-1")
+
+    if not bucket_endpoint_url or not access_key_id or not secret_access_key:
+        raise ValueError("S3 credentials not configured. Set BUCKET_ENDPOINT_URL, BUCKET_ACCESS_KEY_ID, BUCKET_SECRET_ACCESS_KEY")
+
+    # Extract bucket name from endpoint URL
+    # Format: https://unjv1ninlo.s3api-eu-ro-1.runpod.io -> bucket_name = unjv1ninlo
+    bucket_name = bucket_endpoint_url.split("://")[1].split(".")[0]
+
+    # Create base endpoint without bucket name (for boto3 S3 client)
+    # https://unjv1ninlo.s3api-eu-ro-1.runpod.io -> https://s3api-eu-ro-1.runpod.io
+    base_endpoint = bucket_endpoint_url.split("://")[0] + "://" + ".".join(bucket_endpoint_url.split("://")[1].split(".")[1:])
+
+    print(f"worker-comfyui - S3 Upload Config:")
+    print(f"  Bucket: {bucket_name}")
+    print(f"  Base Endpoint: {base_endpoint}")
+    print(f"  Region: {region}")
+    print(f"  Object Key: {object_key}")
+
+    try:
+        # Create S3 client
+        s3_client = boto3.client(
+            's3',
+            endpoint_url=base_endpoint,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+            region_name=region
+        )
+
+        # Upload file
+        print(f"worker-comfyui - Uploading to S3: {object_key}")
+        s3_client.upload_file(file_path, bucket_name, object_key)
+
+        # Construct public URL
+        public_url = f"{bucket_endpoint_url}/{object_key}"
+        print(f"worker-comfyui - Upload successful: {public_url}")
+
+        return public_url
+
+    except ClientError as e:
+        error_msg = f"S3 upload failed: {e}"
+        print(f"worker-comfyui - {error_msg}")
+        raise Exception(error_msg)
+    except Exception as e:
+        error_msg = f"Unexpected error during S3 upload: {e}"
+        print(f"worker-comfyui - {error_msg}")
+        raise Exception(error_msg)
+
+
 def handler(job):
     """
     Handles a job using ComfyUI via websockets for status and image retrieval.
@@ -531,6 +674,8 @@ def handler(job):
     # Extract validated data
     workflow = validated_data["workflow"]
     input_images = validated_data.get("images")
+    input_videos = validated_data.get("videos")
+    output_format = validated_data.get("output_format", "auto")
 
     # Make sure that the ComfyUI HTTP API is available before proceeding
     if not check_server(
@@ -552,10 +697,21 @@ def handler(job):
                 "details": upload_result["details"],
             }
 
+    # Upload input videos if they exist (uses same upload function as images)
+    if input_videos:
+        upload_result = upload_images(input_videos)  # VHS_LoadVideo uses same endpoint
+        if upload_result["status"] == "error":
+            # Return upload errors
+            return {
+                "error": "Failed to upload one or more input videos",
+                "details": upload_result["details"],
+            }
+
     ws = None
     client_id = str(uuid.uuid4())
     prompt_id = None
-    output_data = []
+    output_images = []
+    output_videos = []
     errors = []
 
     try:
@@ -712,7 +868,31 @@ def handler(job):
                     if image_bytes:
                         file_extension = os.path.splitext(filename)[1] or ".png"
 
-                        if os.environ.get("BUCKET_ENDPOINT_URL"):
+                        # Debug: Check S3 configuration
+                        bucket_url = os.environ.get("BUCKET_ENDPOINT_URL")
+                        bucket_key = os.environ.get("BUCKET_ACCESS_KEY_ID")
+                        bucket_secret = os.environ.get("BUCKET_SECRET_ACCESS_KEY")
+
+                        print(f"worker-comfyui - S3 Config Check:")
+                        print(f"  BUCKET_ENDPOINT_URL: {'SET' if bucket_url else 'NOT SET'} (value: {bucket_url})")
+                        print(f"  BUCKET_ACCESS_KEY_ID: {'SET' if bucket_key else 'NOT SET'} (value: {bucket_key[:10] if bucket_key else 'None'}...)")
+                        print(f"  BUCKET_SECRET_ACCESS_KEY: {'SET' if bucket_secret else 'NOT SET'} (length: {len(bucket_secret) if bucket_secret else 0})")
+                        print(f"  output_format: {output_format}")
+
+                        # Determine whether to use S3 or base64 based on output_format and bucket config
+                        use_s3 = False
+                        if output_format == "s3_url":
+                            use_s3 = True
+                            if not bucket_url:
+                                error_msg = f"output_format='s3_url' requested but BUCKET_ENDPOINT_URL not configured"
+                                print(f"worker-comfyui - {error_msg}")
+                                errors.append(error_msg)
+                                continue
+                        elif output_format == "auto" and bucket_url:
+                            use_s3 = True
+                        # else: output_format == "base64" or auto without bucket -> use base64
+
+                        if use_s3:
                             try:
                                 with tempfile.NamedTemporaryFile(
                                     suffix=file_extension, delete=False
@@ -724,13 +904,21 @@ def handler(job):
                                 )
 
                                 print(f"worker-comfyui - Uploading {filename} to S3...")
-                                s3_url = rp_upload.upload_image(job_id, temp_file_path)
+                                # Build S3 object key with optional prefix
+                                prefix = os.environ.get("S3_PREFIX", "")  # e.g., "03-26/" or ""
+                                # Create unique key: prefix/job_id/filename
+                                if prefix:
+                                    object_key = f"{prefix}{job_id}/{filename}"
+                                else:
+                                    object_key = f"{job_id}/{filename}"
+
+                                s3_url = upload_file_to_s3(temp_file_path, object_key)
                                 os.remove(temp_file_path)  # Clean up temp file
                                 print(
                                     f"worker-comfyui - Uploaded {filename} to S3: {s3_url}"
                                 )
                                 # Append dictionary with filename and URL
-                                output_data.append(
+                                output_images.append(
                                     {
                                         "filename": filename,
                                         "type": "s3_url",
@@ -757,7 +945,7 @@ def handler(job):
                                     "utf-8"
                                 )
                                 # Append dictionary with filename and base64 data
-                                output_data.append(
+                                output_images.append(
                                     {
                                         "filename": filename,
                                         "type": "base64",
@@ -795,7 +983,21 @@ def handler(job):
                     if video_bytes:
                         file_extension = os.path.splitext(filename)[1] or ".mp4"
 
-                        if os.environ.get("BUCKET_ENDPOINT_URL"):
+                        # Use same S3 decision logic as for images
+                        bucket_url = os.environ.get("BUCKET_ENDPOINT_URL")
+
+                        use_s3 = False
+                        if output_format == "s3_url":
+                            use_s3 = True
+                            if not bucket_url:
+                                error_msg = f"output_format='s3_url' requested but BUCKET_ENDPOINT_URL not configured"
+                                print(f"worker-comfyui - {error_msg}")
+                                errors.append(error_msg)
+                                continue
+                        elif output_format == "auto" and bucket_url:
+                            use_s3 = True
+
+                        if use_s3:
                             try:
                                 with tempfile.NamedTemporaryFile(
                                     suffix=file_extension, delete=False
@@ -807,12 +1009,20 @@ def handler(job):
                                 )
 
                                 print(f"worker-comfyui - Uploading {filename} to S3...")
-                                s3_url = rp_upload.upload_image(job_id, temp_file_path)
+                                # Build S3 object key with optional prefix
+                                prefix = os.environ.get("S3_PREFIX", "")  # e.g., "03-26/" or ""
+                                # Create unique key: prefix/job_id/filename
+                                if prefix:
+                                    object_key = f"{prefix}{job_id}/{filename}"
+                                else:
+                                    object_key = f"{job_id}/{filename}"
+
+                                s3_url = upload_file_to_s3(temp_file_path, object_key)
                                 os.remove(temp_file_path)
                                 print(
                                     f"worker-comfyui - Uploaded {filename} to S3: {s3_url}"
                                 )
-                                output_data.append(
+                                output_videos.append(
                                     {
                                         "filename": filename,
                                         "type": "s3_url_video",
@@ -838,7 +1048,7 @@ def handler(job):
                                 base64_video = base64.b64encode(video_bytes).decode(
                                     "utf-8"
                                 )
-                                output_data.append(
+                                output_videos.append(
                                     {
                                         "filename": filename,
                                         "type": "base64_video",
@@ -888,27 +1098,35 @@ def handler(job):
 
     final_result = {}
 
-    if output_data:
-        final_result["images"] = output_data
+    # Add images and videos to separate fields
+    if output_images:
+        final_result["images"] = output_images
+
+    if output_videos:
+        final_result["videos"] = output_videos
 
     if errors:
         final_result["errors"] = errors
         print(f"worker-comfyui - Job completed with errors/warnings: {errors}")
 
-    if not output_data and errors:
-        print(f"worker-comfyui - Job failed with no output images.")
+    # Check if we have any outputs
+    total_outputs = len(output_images) + len(output_videos)
+
+    if total_outputs == 0 and errors:
+        print(f"worker-comfyui - Job failed with no outputs.")
         return {
             "error": "Job processing failed",
             "details": errors,
         }
-    elif not output_data and not errors:
+    elif total_outputs == 0 and not errors:
         print(
-            f"worker-comfyui - Job completed successfully, but the workflow produced no images."
+            f"worker-comfyui - Job completed successfully, but the workflow produced no outputs."
         )
-        final_result["status"] = "success_no_images"
+        final_result["status"] = "success_no_outputs"
         final_result["images"] = []
+        final_result["videos"] = []
 
-    print(f"worker-comfyui - Job completed. Returning {len(output_data)} image(s).")
+    print(f"worker-comfyui - Job completed. Returning {len(output_images)} image(s) and {len(output_videos)} video(s).")
     return final_result
 
 
