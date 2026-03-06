@@ -1,7 +1,12 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git clone:*)"
+      "Bash(git clone:*)",
+      "WebSearch",
+      "WebFetch(domain:comfyanonymous.github.io)",
+      "WebFetch(domain:www.nextdiffusion.ai)",
+      "WebFetch(domain:stable-diffusion-art.com)",
+      "WebFetch(domain:openart.ai)"
     ]
   }
 }

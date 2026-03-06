@@ -28,7 +28,7 @@ if [ ! -d "/workspace" ]; then
 fi
 
 # Track progress
-TOTAL_MODELS=9
+TOTAL_MODELS=6
 CURRENT=0
 
 download_with_progress() {
@@ -39,124 +39,66 @@ download_with_progress() {
   "$@"
 }
 
-echo "⏱️  Estimated time: 45-60 minutes (depending on network speed)"
+echo "⏱️  Estimated time: 20-30 minutes (depending on network speed)"
+echo "📦 Total size: ~38 GB"
 echo ""
 
 # Create directories matching ComfyUI expected structure
-mkdir -p $MODELS_DIR/checkpoints
-mkdir -p $MODELS_DIR/CogVideo/CogVideoX-5b/transformer
-mkdir -p $MODELS_DIR/text_encoders/CogVideoX-5b
-mkdir -p $MODELS_DIR/vae
 mkdir -p $MODELS_DIR/clip
-mkdir -p $MODELS_DIR/loras
+mkdir -p $MODELS_DIR/vae
 mkdir -p $MODELS_DIR/unet
+mkdir -p $MODELS_DIR/loras
 
 # ==============================================================================
-# CogVideoX-5B Transformer (SHARDED - 11GB)
+# Wan2.2 T2V CLIP Model (UMT5)
 # ==============================================================================
-cd $MODELS_DIR/CogVideo/CogVideoX-5b/transformer
-
-download_with_progress "CogVideoX Transformer Shard 1/2 (9.93 GB)" \
-  wget -q --show-progress -O diffusion_pytorch_model-00001-of-00002.safetensors \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/diffusion_pytorch_model-00001-of-00002.safetensors?download=true"
-
-download_with_progress "CogVideoX Transformer Shard 2/2 (1.22 GB)" \
-  wget -q --show-progress -O diffusion_pytorch_model-00002-of-00002.safetensors \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/diffusion_pytorch_model-00002-of-00002.safetensors?download=true"
-
-echo "  Downloading metadata files..."
-wget -q -O diffusion_pytorch_model.safetensors.index.json \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/diffusion_pytorch_model.safetensors.index.json?download=true"
-
-wget -q -O config.json \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/transformer/config.json?download=true"
-
-echo "  ✅ CogVideoX Transformer complete"
-
-# ==============================================================================
-# CogVideoX T5 Text Encoder (SHARDED - 9.5GB)
-# ==============================================================================
-echo "📥 Downloading CogVideoX-5b Text Encoder (9.5GB)..."
-cd $MODELS_DIR/text_encoders/CogVideoX-5b
-
-wget -q --show-progress -O model-00001-of-00002.safetensors \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/model-00001-of-00002.safetensors?download=true"
-
-wget -q --show-progress -O model-00002-of-00002.safetensors \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/model-00002-of-00002.safetensors?download=true"
-
-wget -q -O model.safetensors.index.json \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/model.safetensors.index.json?download=true"
-
-wget -q -O config.json \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/text_encoder/config.json?download=true"
-
-# ==============================================================================
-# CogVideoX VAE (1.6GB)
-# ==============================================================================
-echo "📥 Downloading CogVideoX VAE (1.6GB)..."
-cd $MODELS_DIR/vae
-
-wget -q --show-progress -O cogvideox_vae.safetensors \
-  "https://huggingface.co/THUDM/CogVideoX-5b/resolve/main/vae/diffusion_pytorch_model.safetensors?download=true"
-
-# ==============================================================================
-# Stable Video Diffusion XT (5GB)
-# ==============================================================================
-echo "📥 Downloading SVD XT (5GB)..."
-cd $MODELS_DIR/checkpoints
-
-wget -q --show-progress -O svd_xt.safetensors \
-  "https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt/resolve/main/svd_xt.safetensors?download=true"
-
-# ==============================================================================
-# SDXL Base (7GB)
-# ==============================================================================
-echo "📥 Downloading SDXL Base (7GB)..."
-cd $MODELS_DIR/checkpoints
-
-wget -q --show-progress -O sd_xl_base_1.0.safetensors \
-  "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors?download=true"
-
-# ==============================================================================
-# SDXL VAE (optional but recommended for better quality)
-# ==============================================================================
-echo "📥 Downloading SDXL VAE..."
-cd $MODELS_DIR/vae
-
-wget -q --show-progress -O sdxl_vae.safetensors \
-  "https://huggingface.co/stabilityai/sdxl-vae/resolve/main/sdxl_vae.safetensors?download=true"
-
-# ==============================================================================
-# CLIP models (2GB)
-# ==============================================================================
-echo "📥 Downloading CLIP models (2GB)..."
 cd $MODELS_DIR/clip
 
-wget -q --show-progress -O clip_l.safetensors \
-  "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors?download=true"
-
-wget -q --show-progress -O clip_g.safetensors \
-  "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/text_encoder_2/model.safetensors?download=true"
+download_with_progress "UMT5 CLIP Model (6.7 GB)" \
+  wget -q --show-progress -O umt5_xxl_fp8_e4m3fn_scaled.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors?download=true"
 
 # ==============================================================================
-# Top LoRAs (optional - ~500MB)
+# Wan2.2 VAE
 # ==============================================================================
-echo "📥 Downloading essential LoRAs..."
+cd $MODELS_DIR/vae
+
+download_with_progress "Wan 2.1 VAE (335 MB)" \
+  wget -q --show-progress -O wan_2.1_vae.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors?download=true"
+
+# ==============================================================================
+# Wan2.2 T2V UNET Models (High and Low Noise)
+# ==============================================================================
+cd $MODELS_DIR/unet
+
+download_with_progress "Wan2.2 T2V High Noise 14B (14.3 GB)" \
+  wget -q --show-progress -O wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors?download=true"
+
+download_with_progress "Wan2.2 T2V Low Noise 14B (14.3 GB)" \
+  wget -q --show-progress -O wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors?download=true"
+
+# ==============================================================================
+# Wan2.2 T2V LoRA Models (LightX2V 4-step v1.1)
+# ==============================================================================
 cd $MODELS_DIR/loras
 
-wget -q --show-progress -O realistic_vision_v5.safetensors \
-  "https://huggingface.co/SG161222/RealVisXL_V4.0/resolve/main/RealVisXL_V4.0.safetensors?download=true" || echo "Skipped"
+download_with_progress "Wan2.2 LightX2V High Noise LoRA (1.23 GB)" \
+  wget -q --show-progress -O wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors?download=true"
 
-wget -q -O detail_tweaker.safetensors \
-  "https://civitai.com/api/download/models/135867?type=Model&format=SafeTensor" || echo "Skipped"
+download_with_progress "Wan2.2 LightX2V Low Noise LoRA (1.23 GB)" \
+  wget -q --show-progress -O wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors \
+  "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors?download=true"
 
 # ==============================================================================
 # Done!
 # ==============================================================================
 echo ""
 echo "=========================================="
-echo "✅ Download complete!"
+echo "✅ Wan2.2 T2V Models Download Complete!"
 echo "=========================================="
 echo ""
 
@@ -179,15 +121,12 @@ check_file() {
   fi
 }
 
-check_file "$MODELS_DIR/CogVideo/CogVideoX-5b/transformer/diffusion_pytorch_model-00001-of-00002.safetensors" "CogVideoX Transformer Shard 1"
-check_file "$MODELS_DIR/CogVideo/CogVideoX-5b/transformer/diffusion_pytorch_model-00002-of-00002.safetensors" "CogVideoX Transformer Shard 2"
-check_file "$MODELS_DIR/text_encoders/CogVideoX-5b/model-00001-of-00002.safetensors" "CogVideoX Text Encoder Shard 1"
-check_file "$MODELS_DIR/text_encoders/CogVideoX-5b/model-00002-of-00002.safetensors" "CogVideoX Text Encoder Shard 2"
-check_file "$MODELS_DIR/vae/cogvideox_vae.safetensors" "CogVideoX VAE"
-check_file "$MODELS_DIR/checkpoints/svd_xt.safetensors" "SVD XT"
-check_file "$MODELS_DIR/checkpoints/sd_xl_base_1.0.safetensors" "SDXL Base"
-check_file "$MODELS_DIR/clip/clip_l.safetensors" "CLIP L"
-check_file "$MODELS_DIR/clip/clip_g.safetensors" "CLIP G"
+check_file "$MODELS_DIR/clip/umt5_xxl_fp8_e4m3fn_scaled.safetensors" "UMT5 CLIP Model"
+check_file "$MODELS_DIR/vae/wan_2.1_vae.safetensors" "Wan 2.1 VAE"
+check_file "$MODELS_DIR/unet/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors" "Wan2.2 High Noise UNET"
+check_file "$MODELS_DIR/unet/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors" "Wan2.2 Low Noise UNET"
+check_file "$MODELS_DIR/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors" "Wan2.2 High Noise LoRA"
+check_file "$MODELS_DIR/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors" "Wan2.2 Low Noise LoRA"
 
 echo ""
 if [ $ERRORS -eq 0 ]; then
@@ -200,8 +139,11 @@ if [ $ERRORS -eq 0 ]; then
   echo "  1. Terminate this Pod (models are saved on volume)"
   echo "  2. Build Docker image: docker build -f Dockerfile.serverless ..."
   echo "  3. Deploy Serverless endpoint with volume mounted at /runpod-volume"
+  echo "  4. Use workflow: workflows/production-video/video_wan2_2_14B_t2v.json"
   echo ""
-  echo "✨ Ready for production!"
+  echo "💡 Optional: Run download-upscale-models.sh for video upscaling support"
+  echo ""
+  echo "✨ Ready for Wan2.2 T2V production!"
 else
   echo "⚠️  Warning: $ERRORS file(s) missing!"
   echo "Check the errors above and re-run failed downloads."

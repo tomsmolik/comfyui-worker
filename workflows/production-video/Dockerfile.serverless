@@ -23,5 +23,3 @@ RUN mkdir -p /runpod-volume/models
 
 # Copy custom handler with video ("gifs") output support
 COPY handler.py /handler.py
-
-
